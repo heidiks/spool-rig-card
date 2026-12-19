@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createSource, IntegrationSource } from "../src/source";
+import { createSource, IntegrationSource, type HomeAssistant } from "../src/source";
 import type { HassEntity } from "../src/spools";
 
 const spoolStates = (...ids: number[]): Record<string, HassEntity> =>
@@ -14,16 +14,93 @@ const spoolStates = (...ids: number[]): Record<string, HassEntity> =>
     ]),
   );
 
+interface ServiceCall {
+  domain: string;
+  service: string;
+  data?: Record<string, unknown>;
+}
+
+const fakeHass = (states: Record<string, HassEntity> = {}, fail?: Error) => {
+  const calls: ServiceCall[] = [];
+  const hass: HomeAssistant = {
+    states,
+    callService: async (domain, service, data) => {
+      calls.push({ domain, service, data });
+      if (fail) throw fail;
+    },
+  };
+  return { hass, calls };
+};
+
+const connected = (fail?: Error) => {
+  const { hass, calls } = fakeHass(spoolStates(1), fail);
+  const source = new IntegrationSource();
+  source.update(hass);
+  return { source, calls };
+};
+
+describe("IntegrationSource writes", () => {
+  it("loads a spool into a slot", async () => {
+    const { source, calls } = connected();
+    await source.setLocation(1, "Hub 3");
+    expect(calls).toEqual([{ domain: "spoolman", service: "patch_spool", data: { id: 1, location: "Hub 3" } }]);
+  });
+
+  it("unloads with an empty location, which the integration accepts instead of null", async () => {
+    const { source, calls } = connected();
+    await source.setLocation(1, null);
+    expect(calls[0].data).toEqual({ id: 1, location: "" });
+  });
+
+  it("logs slicer grams through use_spool_filament", async () => {
+    const { source, calls } = connected();
+    await source.useWeight(1, 12.5);
+    expect(calls).toEqual([{ domain: "spoolman", service: "use_spool_filament", data: { id: 1, use_weight: 12.5 } }]);
+  });
+
+  it("sets the remaining weight, zero included", async () => {
+    const { source, calls } = connected();
+    await source.setRemaining(1, 0);
+    expect(calls[0]).toEqual({ domain: "spoolman", service: "patch_spool", data: { id: 1, remaining_weight: 0 } });
+  });
+
+  it("archives and unloads a finished spool", async () => {
+    const { source, calls } = connected();
+    await source.archive(1);
+    expect(calls[0].data).toEqual({ id: 1, archived: true, location: "" });
+  });
+
+  it.each([0, -5, Number.NaN, Number.POSITIVE_INFINITY])("refuses %s grams of usage", async (grams) => {
+    const { source, calls } = connected();
+    await expect(source.useWeight(1, grams)).rejects.toThrow("Invalid weight");
+    expect(calls).toEqual([]);
+  });
+
+  it("refuses a negative remaining weight", async () => {
+    const { source } = connected();
+    await expect(source.setRemaining(1, -1)).rejects.toThrow("Invalid weight");
+  });
+
+  it("passes service errors to the caller", async () => {
+    const { source } = connected(new Error("Spoolman is down"));
+    await expect(source.archive(1)).rejects.toThrow("Spoolman is down");
+  });
+
+  it("refuses to write before Home Assistant is connected", async () => {
+    await expect(new IntegrationSource().setLocation(1, "Slot 1")).rejects.toThrow("not connected");
+  });
+});
+
 describe("IntegrationSource", () => {
   it("reads the spools from the Home Assistant states", () => {
     const source = new IntegrationSource();
-    source.update({ states: spoolStates(1, 2) });
+    source.update(fakeHass(spoolStates(1, 2)).hass);
     expect(source.spools().map((spool) => spool.id)).toEqual([1, 2]);
   });
 
   it("reuses the spools while the states object is the same", () => {
     const source = new IntegrationSource();
-    const hass = { states: spoolStates(1) };
+    const { hass } = fakeHass(spoolStates(1));
     source.update(hass);
     const first = source.spools();
     source.update(hass);
@@ -32,8 +109,8 @@ describe("IntegrationSource", () => {
 
   it("reads again when Home Assistant sends new states", () => {
     const source = new IntegrationSource();
-    source.update({ states: spoolStates(1) });
-    source.update({ states: spoolStates(1, 3) });
+    source.update(fakeHass(spoolStates(1)).hass);
+    source.update(fakeHass(spoolStates(1, 3)).hass);
     expect(source.spools().map((spool) => spool.id)).toEqual([1, 3]);
   });
 
