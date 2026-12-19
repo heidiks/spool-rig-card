@@ -1,4 +1,5 @@
 import { LitElement, css, html, nothing } from "lit";
+import { styleMap } from "lit/directives/style-map.js";
 import { readSpools, spoolsBySlot, type HassEntity, type Spool } from "./spools";
 
 interface SlotGroup {
@@ -75,7 +76,7 @@ export class SpoolRigCard extends LitElement {
   private renderSlot(slot: string, spool: Spool | undefined) {
     return html`
       <div class="slot ${spool ? "" : "empty"}">
-        <span class="swatch" style=${spool ? `background:#${spool.colorHex}` : ""}></span>
+        <span class="swatch" style=${styleMap(spool ? { background: `#${spool.colorHex}` } : {})}></span>
         <span class="slot-name">${slot}</span>
         ${spool
           ? html`<span class="spool">${spool.name || spool.material}</span>

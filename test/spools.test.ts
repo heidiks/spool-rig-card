@@ -49,6 +49,13 @@ describe("readSpools", () => {
     });
   });
 
+  it("rejects a color that is not a hex value", () => {
+    const [spool] = readSpools({
+      "sensor.spoolman_spool_9": entity("sensor.spoolman_spool_9", { id: 9, filament_color_hex: "000;background:url(x)" }),
+    });
+    expect(spool.colorHex).toBe("FFFFFF");
+  });
+
   it("falls back to a white swatch and no used weight", () => {
     const [, spool] = readSpools(states);
     expect(spool.colorHex).toBe("FFFFFF");
