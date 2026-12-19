@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   build: {
@@ -10,5 +10,8 @@ export default defineConfig({
     outDir: "dist",
     target: "es2022",
     sourcemap: false,
+  },
+  test: {
+    include: ["test/**/*.test.ts"],
   },
 });

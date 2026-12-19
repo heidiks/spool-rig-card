@@ -14,3 +14,5 @@ AGENTS.md
 
 dev/config/*
 !dev/config/configuration.yaml
+test-results/
+playwright-report/

@@ -3,21 +3,32 @@ import sys
 import urllib.request
 
 BASE = sys.argv[1].rstrip("/") + "/api/v1"
+RESET = "--reset" in sys.argv[2:]
 
 
-def post(path, body):
+def call(method, path, body=None):
     request = urllib.request.Request(
         f"{BASE}/{path}",
-        data=json.dumps(body).encode(),
+        data=None if body is None else json.dumps(body).encode(),
         headers={"Content-Type": "application/json"},
-        method="POST",
+        method=method,
     )
     with urllib.request.urlopen(request) as response:
-        return json.load(response)
+        payload = response.read()
+        return json.loads(payload) if payload else None
 
+
+def reset():
+    for kind, query in [("spool", "?allow_archived=true"), ("filament", ""), ("vendor", "")]:
+        for item in call("GET", f"{kind}{query}"):
+            call("DELETE", f"{kind}/{item['id']}")
+
+
+if RESET:
+    reset()
 
 vendors = {
-    name: post("vendor", {"name": name, "empty_spool_weight": weight})["id"]
+    name: call("POST", "vendor", {"name": name, "empty_spool_weight": weight})["id"]
     for name, weight in [("Sunlu", 189), ("eSun", 250), ("Generic", 200)]
 }
 
@@ -31,7 +42,7 @@ filaments = [
 ]
 filament_ids = {}
 for vendor, name, material, color, density in filaments:
-    filament_ids[name] = post("filament", {
+    filament_ids[name] = call("POST", "filament", {
         "name": name,
         "vendor_id": vendors[vendor],
         "material": material,
@@ -46,7 +57,7 @@ spools = [
     ("PETG White", "Slot 2", 640),
     ("PLA Silk Gold", "Hub 1", 300),
     ("PLA+ Red", "Hub 2", 905),
-    ("TPU Blue", None, 410),
+    ("TPU Blue", "Shelf", 410),
     ("PLA Green", None, 0),
     ("PLA Matte Black", None, 0),
 ]
@@ -54,6 +65,6 @@ for name, location, used in spools:
     body = {"filament_id": filament_ids[name], "used_weight": used}
     if location:
         body["location"] = location
-    post("spool", body)
+    call("POST", "spool", body)
 
 print(f"{len(spools)} spools, {len(filaments)} filaments, {len(vendors)} vendors")

@@ -13,7 +13,7 @@ Work in progress. What works today:
 
 Changes show right away and are confirmed when the integration refreshes.
 
-<img src="images/slots-mobile.png" alt="Card on a phone showing two direct slots and a four-slot multi-material hub" width="320">
+<img src="images/slots-mobile.png" alt="Card on a phone showing two direct slots, a four-slot multi-material hub and the opened spools" width="320"> <img src="images/weigh-mobile.png" alt="Spool panel logging the weight read on a scale, with the empty spool weight from Spoolman" width="320">
 
 ## Requirements
 
@@ -59,6 +59,8 @@ npm run build
 ```
 
 `dev/setup.sh` starts Home Assistant and Spoolman on `localhost`, installs the Spoolman integration, seeds sample spools and opens a dashboard with the card at `http://localhost:8123/lovelace/spools` (user `dev`, password `spool-rig-card-dev`). The built `dist/` folder is mounted into Home Assistant, so `npm run watch` plus a browser reload picks up changes.
+
+With that environment running, `npm run e2e` builds the card and runs the end-to-end test on a phone-sized browser: it resets the sample spools, then loads, swaps and unloads spools, logs usage by grams and by weight, archives a spool, and checks each change in Spoolman. Run `npx playwright install chromium` once before the first run. `UPDATE_SCREENSHOTS=1 npm run e2e` also refreshes the images in this README.
 
 ## License
 
