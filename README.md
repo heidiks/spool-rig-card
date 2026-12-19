@@ -4,7 +4,13 @@ A Home Assistant dashboard card for [Spoolman](https://github.com/Donkie/Spoolma
 
 It reads and writes Spoolman through the [Spoolman integration for Home Assistant](https://github.com/Disane87/spoolman-homeassistant), so Spoolman never has to be exposed to the browser.
 
-Work in progress: tap an empty slot to load a spool, or a loaded slot to swap or unload it. Changes show right away and are confirmed when the integration refreshes. Usage logging comes next.
+Work in progress. What works today:
+
+- Tap an empty slot to load a spool, or a loaded slot to swap or unload it.
+- Log usage in the spool panel, by the grams your slicer reports or by weighing the spool. The empty spool weight comes from Spoolman (spool, filament or vendor) or from `empty_spool_weights` in the card settings; if none is known, the panel asks for it.
+- Mark a spool as finished to archive it.
+
+Changes show right away and are confirmed when the integration refreshes.
 
 <img src="images/slots-mobile.png" alt="Card on a phone showing two direct slots and a four-slot multi-material hub" width="320">
 
@@ -38,6 +44,7 @@ groups:
 | `source` | no | Where spools come from. `integration` (default) reads the sensors of the Spoolman integration |
 | `groups` | yes | Slot groups, each with a `name` and a list of `slots` |
 | `groups[].slots` | yes | Slot names, equal to the spool `location` in Spoolman |
+| `empty_spool_weights` | no | Empty spool weight by vendor, used when Spoolman has none, for example `[{vendor: Sunlu, grams: 189}]` |
 
 ## Development
 

@@ -4,6 +4,7 @@ import { patches, PendingOverlay, type SpoolPatch } from "./pending";
 import { loadChanges, pickerOptions, spoolLabel } from "./slots";
 import { createSource, errorMessage, SOURCE_KINDS, type HomeAssistant, type SourceKind, type SpoolSource } from "./source";
 import { spoolsBySlot, type Spool } from "./spools";
+import { emptySpoolWeight, parseGrams, remainingFromScale, type EmptySpoolWeight } from "./usage";
 
 interface SlotGroup {
   name: string;
@@ -15,9 +16,20 @@ export interface SpoolRigCardConfig {
   title?: string;
   source?: SourceKind;
   groups: SlotGroup[];
+  empty_spool_weights?: EmptySpoolWeight[];
 }
 
 type Sheet = { kind: "picker"; slot: string } | { kind: "spool"; spoolId: number };
+
+interface UsageForm {
+  mode: "grams" | "scale";
+  amount: string;
+  measured: string;
+  empty: string;
+  confirmFinish: boolean;
+}
+
+const NEW_USAGE: UsageForm = { mode: "grams", amount: "", measured: "", empty: "", confirmFinish: false };
 
 const STUB_GROUPS: SlotGroup[] = [{ name: "Printer", slots: ["Slot 1", "Slot 2", "Slot 3", "Slot 4"] }];
 const PENDING_TTL_MS = 30_000;
@@ -31,12 +43,14 @@ export class SpoolRigCard extends LitElement {
     config: { state: true },
     sheet: { state: true },
     query: { state: true },
+    usage: { state: true },
   };
 
   hass?: HomeAssistant;
   config?: SpoolRigCardConfig;
   sheet: Sheet | null = null;
   query = "";
+  usage: UsageForm = NEW_USAGE;
   private source?: SpoolSource;
   private readonly pending = new PendingOverlay(undefined, PENDING_TTL_MS);
 
@@ -55,6 +69,14 @@ export class SpoolRigCard extends LitElement {
       if (!group.name || !Array.isArray(group.slots) || group.slots.length === 0) {
         throw new Error("Each group needs a `name` and a non-empty list of `slots`.");
       }
+    }
+    const weights = config.empty_spool_weights;
+    if (
+      weights !== undefined &&
+      (!Array.isArray(weights) ||
+        weights.some((entry) => !entry?.vendor || typeof entry.grams !== "number" || !(entry.grams >= 0)))
+    ) {
+      throw new Error("Each entry of `empty_spool_weights` needs a `vendor` and a non-negative number of `grams`.");
     }
     this.config = config;
     this.source = createSource(config.source);
@@ -108,7 +130,11 @@ export class SpoolRigCard extends LitElement {
   }
 
   private renderSlot(slot: string, spool: Spool | undefined) {
-    const open = () => (this.sheet = spool ? { kind: "spool", spoolId: spool.id } : { kind: "picker", slot });
+    const open = () => {
+      this.usage = NEW_USAGE;
+      this.query = "";
+      this.sheet = spool ? { kind: "spool", spoolId: spool.id } : { kind: "picker", slot };
+    };
     const label = spool ? `${slot}: ${spoolLabel(spool)}, ${grams(spool) || "weight unknown"}` : `${slot}: empty, load a spool`;
     return html`
       <button class="slot ${spool ? "" : "empty"}" aria-label=${label} @click=${open}>
@@ -184,11 +210,78 @@ export class SpoolRigCard extends LitElement {
         <div><dt>Remaining</dt><dd>${grams(spool) || "unknown"}</dd></div>
         <div><dt>Used</dt><dd>${Math.round(spool.usedWeight)} g</dd></div>
       </dl>
-      <div class="actions">
-        ${slot ? html`<button @click=${() => this.openPicker(slot)}>Swap spool</button>` : nothing}
-        ${slot ? html`<button @click=${() => this.unload(spool)}>Unload</button>` : nothing}
+      ${this.renderUsage(spool)}
+      ${slot
+        ? html`<div class="actions">
+            <button @click=${() => this.openPicker(slot)}>Swap spool</button>
+            <button @click=${() => this.unload(spool)}>Unload</button>
+          </div>`
+        : nothing}
+      ${this.renderFinish(spool)}
+    `;
+  }
+
+  private renderUsage(spool: Spool) {
+    const form = this.usage;
+    const plan = this.usagePlan(spool);
+    const setMode = (mode: UsageForm["mode"]) => (this.usage = { ...form, mode });
+    const field = (key: "amount" | "measured" | "empty") => (event: Event) =>
+      (this.usage = { ...this.usage, [key]: (event.target as HTMLInputElement).value });
+    const known = emptySpoolWeight(spool, this.config?.empty_spool_weights);
+    return html`
+      <div class="segments" role="tablist" aria-label="How to log usage">
+        <button role="tab" aria-selected=${form.mode === "grams"} @click=${() => setMode("grams")}>Slicer grams</button>
+        <button role="tab" aria-selected=${form.mode === "scale"} @click=${() => setMode("scale")}>Weighed</button>
+      </div>
+      <form class="usage" @submit=${(event: Event) => this.submitUsage(event, spool)}>
+        ${form.mode === "grams"
+          ? html`<label>
+              Grams used
+              <input name="amount" inputmode="decimal" autocomplete="off" .value=${form.amount} @input=${field("amount")} />
+            </label>`
+          : html`<label>
+                Scale reading, spool included
+                <input name="measured" inputmode="decimal" autocomplete="off" .value=${form.measured} @input=${field("measured")} />
+              </label>
+              ${known
+                ? html`<p class="hint">Empty spool: ${known.grams} g, from ${known.from === "spoolman" ? "Spoolman" : "the card settings"}</p>`
+                : html`<label>
+                    Empty spool weight
+                    <input name="empty" inputmode="decimal" autocomplete="off" .value=${form.empty} @input=${field("empty")} />
+                  </label>`}`}
+        <p class="hint" aria-live="polite">${plan && plan.remaining !== null ? `Remaining after: ${Math.round(plan.remaining)} g` : ""}</p>
+        <button class="primary" type="submit" ?disabled=${!plan}>${form.mode === "grams" ? "Log usage" : "Save weight"}</button>
+      </form>
+    `;
+  }
+
+  private renderFinish(spool: Spool) {
+    if (!this.usage.confirmFinish) {
+      return html`<button class="finish" @click=${() => (this.usage = { ...this.usage, confirmFinish: true })}>Spool finished</button>`;
+    }
+    return html`
+      <div class="confirm" role="alert">
+        <p>Archive this spool? It leaves the printer and the lists.</p>
+        <div class="actions">
+          <button @click=${() => (this.usage = { ...this.usage, confirmFinish: false })}>Cancel</button>
+          <button class="danger" @click=${() => this.finish(spool)}>Archive spool</button>
+        </div>
       </div>
     `;
+  }
+
+  private usagePlan(spool: Spool): { kind: "use" | "remaining"; grams: number; remaining: number | null } | null {
+    const form = this.usage;
+    if (form.mode === "grams") {
+      const used = parseGrams(form.amount);
+      if (used === null || used <= 0) return null;
+      return { kind: "use", grams: used, remaining: spool.remainingWeight === null ? null : spool.remainingWeight - used };
+    }
+    const measured = parseGrams(form.measured);
+    const empty = emptySpoolWeight(spool, this.config?.empty_spool_weights)?.grams ?? parseGrams(form.empty);
+    if (measured === null || empty === null) return null;
+    const remaining = remainingFromScale(measured, empty);
+    return { kind: "remaining", grams: remaining, remaining };
   }
 
   private renderMissing() {
@@ -202,6 +295,7 @@ export class SpoolRigCard extends LitElement {
 
   private openPicker(slot: string) {
     this.query = "";
+    this.usage = NEW_USAGE;
     this.sheet = { kind: "picker", slot };
   }
 
@@ -212,6 +306,7 @@ export class SpoolRigCard extends LitElement {
   private onDialogClose = () => {
     this.sheet = null;
     this.query = "";
+    this.usage = NEW_USAGE;
   };
 
   private onDialogClick = (event: MouseEvent) => {
@@ -234,6 +329,26 @@ export class SpoolRigCard extends LitElement {
         ),
       Promise.resolve(true),
     );
+  }
+
+  private submitUsage(event: Event, spool: Spool) {
+    event.preventDefault();
+    const source = this.source;
+    const plan = this.usagePlan(spool);
+    if (!source || !plan) return;
+    this.closeSheet();
+    if (plan.kind === "use") {
+      void this.write(spool.id, patches.use(spool, plan.grams), () => source.useWeight(spool.id, plan.grams));
+    } else {
+      void this.write(spool.id, patches.remaining(plan.grams), () => source.setRemaining(spool.id, plan.grams));
+    }
+  }
+
+  private finish(spool: Spool) {
+    const source = this.source;
+    if (!source) return;
+    this.closeSheet();
+    void this.write(spool.id, patches.archive(), () => source.archive(spool.id));
   }
 
   private unload(spool: Spool) {
@@ -338,7 +453,7 @@ export class SpoolRigCard extends LitElement {
       width: min(480px, 100vw);
       max-height: min(80vh, 640px);
       margin: auto auto 0;
-      padding: 16px;
+      padding: 16px 16px max(16px, env(safe-area-inset-bottom));
       box-sizing: border-box;
       border: none;
       border-radius: 16px 16px 0 0;
@@ -350,6 +465,85 @@ export class SpoolRigCard extends LitElement {
         margin: auto;
         border-radius: 16px;
       }
+    }
+    dialog {
+      overflow: auto;
+    }
+    .segments {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 4px;
+      margin-bottom: 12px;
+      border-radius: 10px;
+      background: var(--secondary-background-color);
+    }
+    .segments button {
+      min-height: 40px;
+      border: none;
+      border-radius: 8px;
+      background: none;
+    }
+    .segments button[aria-selected="true"] {
+      background: var(--card-background-color, #fff);
+      font-weight: 500;
+    }
+    .usage {
+      display: grid;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .usage label {
+      display: grid;
+      gap: 4px;
+      font-size: 0.85rem;
+      color: var(--secondary-text-color);
+    }
+    .usage input {
+      min-height: 44px;
+      padding: 0 12px;
+      font: inherit;
+      font-size: 1.1rem;
+      color: var(--primary-text-color);
+      background: none;
+      border: 1px solid var(--divider-color);
+      border-radius: 8px;
+    }
+    .hint {
+      min-height: 1.2em;
+      margin: 0;
+      font-size: 0.85rem;
+      color: var(--secondary-text-color);
+    }
+    .primary {
+      min-height: 44px;
+      border: none;
+      border-radius: 8px;
+      background: var(--primary-color);
+      color: var(--text-primary-color, #fff);
+      font-weight: 500;
+    }
+    .primary:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    .finish {
+      width: 100%;
+      min-height: 44px;
+      margin-top: 8px;
+      border: none;
+      background: none;
+      color: var(--error-color, #db4437);
+    }
+    .confirm {
+      margin-top: 12px;
+    }
+    .confirm p {
+      margin: 0 0 8px;
+    }
+    .actions .danger {
+      color: var(--error-color, #db4437);
+      border-color: var(--error-color, #db4437);
     }
     dialog::backdrop {
       background: rgb(0 0 0 / 40%);
