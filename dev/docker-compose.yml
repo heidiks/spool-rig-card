@@ -1,0 +1,26 @@
+name: spool-rig-card-dev
+
+services:
+  spoolman:
+    image: ghcr.io/donkie/spoolman:0.27.1
+    ports:
+      - "127.0.0.1:7912:8000"
+    environment:
+      TZ: UTC
+    volumes:
+      - spoolman-data:/home/app/.local/share/spoolman
+
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    ports:
+      - "127.0.0.1:8123:8123"
+    environment:
+      TZ: UTC
+    volumes:
+      - ./config:/config
+      - ../dist:/config/www/spool-rig-card:ro
+    depends_on:
+      - spoolman
+
+volumes:
+  spoolman-data:
