@@ -1,0 +1,16 @@
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+.env
+.env.*
+
+docs/
+notes/
+*.local.md
+CLAUDE.md
+AGENTS.md
+
+dev/config/*
+!dev/config/configuration.yaml
