@@ -2,9 +2,53 @@
 
 A Home Assistant dashboard card for [Spoolman](https://github.com/Donkie/Spoolman) users whose 3D printer has no integration: see which spool sits in each slot of the printer and its multi-material unit, load and unload spools with a tap, and log filament usage by slicer grams or by weighing the spool.
 
-It talks to Spoolman through the [Spoolman integration for Home Assistant](https://github.com/Disane87/spoolman-homeassistant).
+It reads and writes Spoolman through the [Spoolman integration for Home Assistant](https://github.com/Disane87/spoolman-homeassistant), so Spoolman never has to be exposed to the browser.
 
-Work in progress.
+Work in progress: the card shows which spool is in each slot. Loading, unloading and usage logging come next.
+
+<img src="images/slots-mobile.png" alt="Card on a phone showing two direct slots and a four-slot multi-material hub" width="320">
+
+## Requirements
+
+- Home Assistant with the [Spoolman integration](https://github.com/Disane87/spoolman-homeassistant) set up.
+- Slot names in the card match the `location` of the spools in Spoolman.
+
+## Installation
+
+Until the card is in the default catalog, add it as a custom repository: in Home Assistant, open HACS (or Settings > Marketplace), choose "Custom repositories", add `https://github.com/heidiks/spool-rig-card` with the type "Dashboard", then download it.
+
+Manual install: download `spool-rig-card.js` from the latest release into `config/www/`, then add `/local/spool-rig-card.js` as a JavaScript module resource in Settings > Dashboards > Resources.
+
+## Configuration
+
+```yaml
+type: custom:spool-rig-card
+title: My printer
+groups:
+  - name: Direct
+    slots: [Slot 1, Slot 2]
+  - name: Multi-material hub
+    slots: [Hub 1, Hub 2, Hub 3, Hub 4]
+```
+
+| Option | Required | Description |
+|---|---|---|
+| `title` | no | Card header |
+| `groups` | yes | Slot groups, each with a `name` and a list of `slots` |
+| `groups[].slots` | yes | Slot names, equal to the spool `location` in Spoolman |
+
+## Development
+
+Requires Node.js 22 and Docker.
+
+```bash
+npm install
+npm test
+npm run build
+./dev/setup.sh
+```
+
+`dev/setup.sh` starts Home Assistant and Spoolman on `localhost`, installs the Spoolman integration, seeds sample spools and opens a dashboard with the card at `http://localhost:8123/lovelace/spools` (user `dev`, password `spool-rig-card-dev`). The built `dist/` folder is mounted into Home Assistant, so `npm run watch` plus a browser reload picks up changes.
 
 ## License
 
