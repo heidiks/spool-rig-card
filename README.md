@@ -12,6 +12,7 @@ Work in progress: the card shows which spool is in each slot. Loading, unloading
 
 - Home Assistant with the [Spoolman integration](https://github.com/Disane87/spoolman-homeassistant) set up.
 - Slot names in the card match the `location` of the spools in Spoolman.
+- Spools are found by their attributes, so renamed spool sensors still work.
 
 ## Installation
 
@@ -34,6 +35,7 @@ groups:
 | Option | Required | Description |
 |---|---|---|
 | `title` | no | Card header |
+| `source` | no | Where spools come from. `integration` (default) reads the sensors of the Spoolman integration |
 | `groups` | yes | Slot groups, each with a `name` and a list of `slots` |
 | `groups[].slots` | yes | Slot names, equal to the spool `location` in Spoolman |
 

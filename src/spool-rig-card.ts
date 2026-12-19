@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
-import { readSpools, spoolsBySlot, type HassEntity, type Spool } from "./spools";
+import { createSource, SOURCE_KINDS, type HomeAssistant, type SourceKind, type SpoolSource } from "./source";
+import { spoolsBySlot, type Spool } from "./spools";
 
 interface SlotGroup {
   name: string;
@@ -10,11 +11,8 @@ interface SlotGroup {
 export interface SpoolRigCardConfig {
   type: string;
   title?: string;
+  source?: SourceKind;
   groups: SlotGroup[];
-}
-
-interface HomeAssistant {
-  states: Record<string, HassEntity>;
 }
 
 const STUB_GROUPS: SlotGroup[] = [{ name: "Printer", slots: ["Slot 1", "Slot 2", "Slot 3", "Slot 4"] }];
@@ -27,12 +25,16 @@ export class SpoolRigCard extends LitElement {
 
   hass?: HomeAssistant;
   config?: SpoolRigCardConfig;
+  private source?: SpoolSource;
 
   static getStubConfig(): Omit<SpoolRigCardConfig, "type"> {
     return { groups: STUB_GROUPS };
   }
 
   setConfig(config: SpoolRigCardConfig): void {
+    if (config.source !== undefined && !SOURCE_KINDS.includes(config.source)) {
+      throw new Error(`Unknown source "${config.source}". Use one of: ${SOURCE_KINDS.join(", ")}.`);
+    }
     if (!Array.isArray(config.groups) || config.groups.length === 0) {
       throw new Error("Define at least one group of slots in `groups`.");
     }
@@ -42,6 +44,7 @@ export class SpoolRigCard extends LitElement {
       }
     }
     this.config = config;
+    this.source = createSource(config.source);
   }
 
   getCardSize(): number {
@@ -53,8 +56,9 @@ export class SpoolRigCard extends LitElement {
   }
 
   render() {
-    if (!this.config || !this.hass) return nothing;
-    const spools = readSpools(this.hass.states);
+    if (!this.config || !this.hass || !this.source) return nothing;
+    this.source.update(this.hass);
+    const spools = this.source.spools();
     const allSlots = this.config.groups.flatMap((group) => group.slots);
     const bySlot = spoolsBySlot(spools, allSlots);
     return html`
