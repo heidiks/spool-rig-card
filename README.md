@@ -4,7 +4,7 @@ A Home Assistant dashboard card for [Spoolman](https://github.com/Donkie/Spoolma
 
 It reads and writes Spoolman through the [Spoolman integration for Home Assistant](https://github.com/Disane87/spoolman-homeassistant), so Spoolman never has to be exposed to the browser.
 
-Work in progress: the card shows which spool is in each slot. Loading, unloading and usage logging come next.
+Work in progress: tap an empty slot to load a spool, or a loaded slot to swap or unload it. Changes show right away and are confirmed when the integration refreshes. Usage logging comes next.
 
 <img src="images/slots-mobile.png" alt="Card on a phone showing two direct slots and a four-slot multi-material hub" width="320">
 

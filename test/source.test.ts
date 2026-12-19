@@ -18,14 +18,15 @@ interface ServiceCall {
   domain: string;
   service: string;
   data?: Record<string, unknown>;
+  notifyOnError?: boolean;
 }
 
 const fakeHass = (states: Record<string, HassEntity> = {}, fail?: Error) => {
   const calls: ServiceCall[] = [];
   const hass: HomeAssistant = {
     states,
-    callService: async (domain, service, data) => {
-      calls.push({ domain, service, data });
+    callService: async (domain, service, data, _target, notifyOnError) => {
+      calls.push({ domain, service, data, ...(notifyOnError === undefined ? {} : { notifyOnError }) });
       if (fail) throw fail;
     },
   };
@@ -43,7 +44,7 @@ describe("IntegrationSource writes", () => {
   it("loads a spool into a slot", async () => {
     const { source, calls } = connected();
     await source.setLocation(1, "Hub 3");
-    expect(calls).toEqual([{ domain: "spoolman", service: "patch_spool", data: { id: 1, location: "Hub 3" } }]);
+    expect(calls).toEqual([{ domain: "spoolman", service: "patch_spool", data: { id: 1, location: "Hub 3" }, notifyOnError: false }]);
   });
 
   it("unloads with an empty location, which the integration accepts instead of null", async () => {
@@ -55,13 +56,13 @@ describe("IntegrationSource writes", () => {
   it("logs slicer grams through use_spool_filament", async () => {
     const { source, calls } = connected();
     await source.useWeight(1, 12.5);
-    expect(calls).toEqual([{ domain: "spoolman", service: "use_spool_filament", data: { id: 1, use_weight: 12.5 } }]);
+    expect(calls).toEqual([{ domain: "spoolman", service: "use_spool_filament", data: { id: 1, use_weight: 12.5 }, notifyOnError: false }]);
   });
 
   it("sets the remaining weight, zero included", async () => {
     const { source, calls } = connected();
     await source.setRemaining(1, 0);
-    expect(calls[0]).toEqual({ domain: "spoolman", service: "patch_spool", data: { id: 1, remaining_weight: 0 } });
+    expect(calls[0]).toEqual({ domain: "spoolman", service: "patch_spool", data: { id: 1, remaining_weight: 0 }, notifyOnError: false });
   });
 
   it("archives and unloads a finished spool", async () => {
@@ -84,6 +85,17 @@ describe("IntegrationSource writes", () => {
   it("passes service errors to the caller", async () => {
     const { source } = connected(new Error("Spoolman is down"));
     await expect(source.archive(1)).rejects.toThrow("Spoolman is down");
+  });
+
+  it("turns Home Assistant error objects into errors with their message", async () => {
+    const { source } = connected({ code: "home_assistant_error", message: "Failed to patch spool" } as unknown as Error);
+    await expect(source.archive(1)).rejects.toThrow("Failed to patch spool");
+  });
+
+  it("asks Home Assistant not to show its own error toast", async () => {
+    const { source, calls } = connected();
+    await source.setLocation(1, "Slot 1");
+    expect(calls[0].notifyOnError).toBe(false);
   });
 
   it("refuses to write before Home Assistant is connected", async () => {

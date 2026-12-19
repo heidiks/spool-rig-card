@@ -2,7 +2,13 @@ import { readSpools, type HassEntity, type Spool } from "./spools";
 
 export interface HomeAssistant {
   states: Record<string, HassEntity>;
-  callService(domain: string, service: string, data?: Record<string, unknown>): Promise<unknown>;
+  callService(
+    domain: string,
+    service: string,
+    data?: Record<string, unknown>,
+    target?: Record<string, unknown>,
+    notifyOnError?: boolean,
+  ): Promise<unknown>;
 }
 
 export interface SourceCapabilities {
@@ -71,8 +77,20 @@ export class IntegrationSource implements SpoolSource {
 
   private async call(service: string, data: Record<string, unknown>): Promise<void> {
     if (!this.hass) throw new Error("Home Assistant is not connected yet.");
-    await this.hass.callService("spoolman", service, data);
+    try {
+      await this.hass.callService("spoolman", service, data, undefined, false);
+    } catch (error) {
+      throw new Error(errorMessage(error));
+    }
   }
+}
+
+export function errorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (typeof error === "object" && error !== null && typeof (error as { message?: unknown }).message === "string") {
+    return (error as { message: string }).message;
+  }
+  return String(error);
 }
 
 function assertGrams(grams: number, { allowZero }: { allowZero: boolean }): void {
