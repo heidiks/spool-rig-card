@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadChanges, pickerOptions, spoolLabel } from "../src/slots";
+import { loadChanges, openedSpools, pickerOptions, spoolLabel } from "../src/slots";
 import type { Spool } from "../src/spools";
 
 const spool = (id: number, overrides: Partial<Spool> = {}): Spool => ({
@@ -92,5 +92,27 @@ describe("spoolLabel", () => {
     expect(spoolLabel(spool(1, { name: "Silk Gold" }))).toBe("Silk Gold");
     expect(spoolLabel(spool(1, { name: "" }))).toBe("PLA");
     expect(spoolLabel(spool(7, { name: "", material: "" }))).toBe("Spool 7");
+  });
+});
+
+describe("openedSpools", () => {
+  it("lists used spools outside the printer, least remaining first", () => {
+    const spools = [
+      spool(1, { usedWeight: 100, remainingWeight: 900 }),
+      spool(2, { usedWeight: 600, remainingWeight: 400, location: "Shelf A" }),
+      spool(3, { usedWeight: 50, remainingWeight: null }),
+      spool(4, { usedWeight: 700, remainingWeight: 300 }),
+    ];
+    expect(openedSpools(spools, cardSlots).map((s) => s.id)).toEqual([4, 2, 1, 3]);
+  });
+
+  it("leaves out new, loaded, archived and empty spools", () => {
+    const spools = [
+      spool(1),
+      spool(2, { usedWeight: 100, location: "Slot 1" }),
+      spool(3, { usedWeight: 100, archived: true }),
+      spool(4, { usedWeight: 1000, remainingWeight: 0 }),
+    ];
+    expect(openedSpools(spools, cardSlots)).toEqual([]);
   });
 });

@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
 import { patches, PendingOverlay, type SpoolPatch } from "./pending";
-import { loadChanges, pickerOptions, spoolLabel } from "./slots";
+import { loadChanges, openedSpools, pickerOptions, spoolLabel } from "./slots";
 import { createSource, errorMessage, SOURCE_KINDS, type HomeAssistant, type SourceKind, type SpoolSource } from "./source";
 import { spoolsBySlot, type Spool } from "./spools";
 import { emptySpoolWeight, parseGrams, remainingFromScale, type EmptySpoolWeight } from "./usage";
@@ -123,6 +123,7 @@ export class SpoolRigCard extends LitElement {
               </section>
             `,
           )}
+          ${this.renderOpened(spools)}
         </div>
       </ha-card>
       <dialog @close=${this.onDialogClose} @click=${this.onDialogClick}>${this.renderSheet(spools)}</dialog>
@@ -130,11 +131,7 @@ export class SpoolRigCard extends LitElement {
   }
 
   private renderSlot(slot: string, spool: Spool | undefined) {
-    const open = () => {
-      this.usage = NEW_USAGE;
-      this.query = "";
-      this.sheet = spool ? { kind: "spool", spoolId: spool.id } : { kind: "picker", slot };
-    };
+    const open = () => (spool ? this.openSpool(spool.id) : this.openPicker(slot));
     const label = spool ? `${slot}: ${spoolLabel(spool)}, ${grams(spool) || "weight unknown"}` : `${slot}: empty, load a spool`;
     return html`
       <button class="slot ${spool ? "" : "empty"}" aria-label=${label} @click=${open}>
@@ -146,6 +143,39 @@ export class SpoolRigCard extends LitElement {
         ${spool && this.pending.isPending(spool.id) ? html`<span class="saving">saving</span>` : nothing}
       </button>
     `;
+  }
+
+  private renderOpened(spools: Spool[]) {
+    const opened = openedSpools(spools, this.cardSlots);
+    if (opened.length === 0) return nothing;
+    return html`
+      <section>
+        <h3>Opened <span class="count">${opened.length}</span></h3>
+        <ul class="options">
+          ${opened.map(
+            (spool) => html`
+              <li>
+                <button class="option" @click=${() => this.openSpool(spool.id)}>
+                  ${this.renderSwatch(spool)}
+                  <span class="option-text">
+                    <span class="spool">${spoolLabel(spool)}</span>
+                    <span class="meta">${[details(spool), spool.location ?? ""].filter(Boolean).join(" · ")}</span>
+                  </span>
+                  <span class="weight">${grams(spool)}</span>
+                  ${this.pending.isPending(spool.id) ? html`<span class="saving inline">saving</span>` : nothing}
+                </button>
+              </li>
+            `,
+          )}
+        </ul>
+      </section>
+    `;
+  }
+
+  private openSpool(spoolId: number) {
+    this.usage = NEW_USAGE;
+    this.query = "";
+    this.sheet = { kind: "spool", spoolId };
   }
 
   private renderSwatch(spool: Spool | undefined) {
@@ -441,6 +471,13 @@ export class SpoolRigCard extends LitElement {
     }
     .weight {
       font-variant-numeric: tabular-nums;
+    }
+    .count {
+      margin-inline-start: 4px;
+      font-weight: 400;
+    }
+    .saving.inline {
+      position: static;
     }
     .saving {
       position: absolute;

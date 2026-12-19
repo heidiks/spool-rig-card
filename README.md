@@ -9,6 +9,7 @@ Work in progress. What works today:
 - Tap an empty slot to load a spool, or a loaded slot to swap or unload it.
 - Log usage in the spool panel, by the grams your slicer reports or by weighing the spool. The empty spool weight comes from Spoolman (spool, filament or vendor) or from `empty_spool_weights` in the card settings; if none is known, the panel asks for it.
 - Mark a spool as finished to archive it.
+- The "Opened" list shows spools with usage logged that are not in a slot, least remaining first, so you can log usage or finish them without loading them.
 
 Changes show right away and are confirmed when the integration refreshes.
 

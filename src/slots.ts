@@ -41,3 +41,18 @@ export function loadChanges(spools: Spool[], spoolId: number, slot: string): Loc
     { spool: chosen, location: slot },
   ];
 }
+
+export function openedSpools(spools: Spool[], cardSlots: string[]): Spool[] {
+  return spools
+    .filter(
+      (spool) =>
+        !spool.archived &&
+        !isEmpty(spool) &&
+        spool.usedWeight > 0 &&
+        !(spool.location !== null && cardSlots.includes(spool.location)),
+    )
+    .sort(
+      (a, b) =>
+        (a.remainingWeight ?? Number.POSITIVE_INFINITY) - (b.remainingWeight ?? Number.POSITIVE_INFINITY) || a.id - b.id,
+    );
+}
