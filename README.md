@@ -23,7 +23,7 @@ Changes show right away and are confirmed when the integration refreshes.
 
 ## Installation
 
-Until the card is in the default catalog, add it as a custom repository: in Home Assistant, open HACS (or Settings > Marketplace), choose "Custom repositories", add `https://github.com/heidiks/spool-rig-card` with the type "Dashboard", then download it.
+In Home Assistant, open HACS (or Settings > Marketplace), search for "Spool Rig Card" and download it.
 
 Manual install: download `spool-rig-card.js` from the latest release into `config/www/`, then add `/local/spool-rig-card.js` as a JavaScript module resource in Settings > Dashboards > Resources.
 
